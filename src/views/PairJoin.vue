@@ -24,7 +24,7 @@ function join() {
 
 onMounted(() => {
   unsubs = [
-    on('paired', () => router.replace('/')),
+    on('paired', () => router.replace('/devices')),
     on('error', (msg) => { busy.value = false; error.value = msg.message; }),
   ];
   // Arrived from a QR scan: join automatically.

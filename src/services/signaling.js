@@ -14,7 +14,7 @@ let started = false;
 let queue = [];
 const listeners = new Map();
 
-// Components subscribe to server messages by type.
+// Subscribe to a server message type. Returns an unsubscribe function.
 export function on(type, fn) {
   if (!listeners.has(type)) listeners.set(type, new Set());
   listeners.get(type).add(fn);
@@ -34,10 +34,15 @@ export function send(msg) {
   }
 }
 
-// Tell the server which paired devices to report presence for.
+// Relay a WebRTC handshake message (or a control flag) to a paired device.
+export function signalPeer(to, data) {
+  send({ type: 'signal', to, data });
+}
+
+// Tell the server our full paired list (also used for presence).
 export function watchPaired() {
   const store = useDevicesStore();
-  send({ type: 'watch', deviceIds: store.paired.map((p) => p.id) });
+  send({ type: 'sync', peers: store.paired.map((p) => p.id) });
 }
 
 export function startSignaling() {
@@ -84,7 +89,7 @@ function connect() {
   };
 }
 
-// Store updates that every page needs, regardless of which page is open.
+// Store updates every page needs, regardless of which page is open.
 function handle(msg) {
   const store = useDevicesStore();
   switch (msg.type) {
@@ -97,5 +102,13 @@ function handle(msg) {
     case 'paired':
       store.addPaired(msg.peer);
       return watchPaired();
+    case 'error':
+      console.warn('[signal]', msg.message);
+      return;
   }
+}
+
+// Re-send our name after the user changes it.
+export function reregister() {
+  send({ type: 'register', deviceId: getDeviceId(), name: getDeviceName() });
 }

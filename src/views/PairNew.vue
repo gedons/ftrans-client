@@ -42,7 +42,7 @@ onMounted(() => {
       });
       startCountdown();
     }),
-    on('paired', () => router.replace('/')),
+    on('paired', () => router.replace('/devices')),
     on('error', (msg) => { error.value = msg.message; }),
   ];
   newCode();
