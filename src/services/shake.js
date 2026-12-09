@@ -1,4 +1,4 @@
-// Shake detection using the device motion sensor.
+// Shake and tilt detection using device motion / orientation sensors.
 // The threshold is adjustable and stored on the device. Calibration measures
 // the user's own shake and sets the threshold to 60% of their hardest shake.
 
@@ -33,15 +33,16 @@ function magnitudeOf(e) {
   return Math.abs(Math.hypot(g.x, g.y, g.z) - 9.81);
 }
 
-// Calls onShake when motion crosses the threshold. Reads the threshold on every event,
-// so changes in Settings apply immediately.
-export function watchShake(onShake) {
+// Calls onShake(mag) when motion crosses the threshold.
+// Optional onLevel(mag) receives live acceleration samples for meters/animations.
+export function watchShake(onShake, onLevel) {
   let last = 0;
   let seen = false;
   const handler = (e) => {
     seen = true;
     const mag = magnitudeOf(e);
     if (mag === null) return;
+    if (onLevel) onLevel(mag);
     const now = performance.now();
     if (mag >= getThreshold() && now - last > COOLDOWN_MS) {
       last = now;
@@ -55,15 +56,34 @@ export function watchShake(onShake) {
   };
 }
 
+// Subtle normalized tilt [-1, 1] on x (gamma) and y (beta) for parallax cards.
+export function watchTilt(onTilt) {
+  let baseBeta = null;
+  const handler = (e) => {
+    if (e.gamma == null || e.beta == null) return;
+    if (baseBeta === null) baseBeta = e.beta;
+    const nx = Math.max(-1, Math.min(1, e.gamma / 30));
+    const ny = Math.max(-1, Math.min(1, (e.beta - baseBeta) / 30));
+    onTilt({ x: nx, y: ny });
+  };
+  window.addEventListener('deviceorientation', handler);
+  return {
+    stop: () => window.removeEventListener('deviceorientation', handler),
+  };
+}
+
 // Resolves with a suggested threshold, or null if no sensor data arrived.
-export function calibrate(durationMs = 4000) {
+export function calibrate(durationMs = 4000, onLevel) {
   return new Promise((resolve) => {
     let peak = 0;
     let seen = false;
     const handler = (e) => {
       seen = true;
       const m = magnitudeOf(e);
-      if (m !== null) peak = Math.max(peak, m);
+      if (m !== null) {
+        peak = Math.max(peak, m);
+        if (onLevel) onLevel(m);
+      }
     };
     window.addEventListener('devicemotion', handler);
     setTimeout(() => {

@@ -4,7 +4,19 @@
 import { getDeviceId, getDeviceName } from './device';
 import { useDevicesStore } from '../stores/devices';
 
-const SIGNAL_URL = import.meta.env.VITE_SIGNAL_URL || 'ws://localhost:8080';
+export function resolveSignalUrl() {
+  const raw = import.meta.env.VITE_SIGNAL_URL || 'ws://localhost:8080';
+  if (
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'https:' &&
+    !/^ws:\/\/(localhost|127\.0\.0\.1)\b/.test(raw)
+  ) {
+    return raw.replace(/^ws:\/\//, 'wss://');
+  }
+  return raw;
+}
+
+const SIGNAL_URL = resolveSignalUrl();
 const MAX_QUEUE = 20;
 
 let ws = null;

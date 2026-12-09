@@ -2,8 +2,10 @@
 // Each file goes out as a small thumbnail first (instant preview on the
 // receiver), then as the full file. Bytes never touch the signaling server.
 
+import { markRaw } from 'vue';
 import { getDeviceId } from './device';
-import { on, signalPeer } from './signaling';
+import { on, signalPeer, resolveSignalUrl } from './signaling';
+import { playLandSound } from './sound';
 import { useDevicesStore } from '../stores/devices';
 import { useTransfersStore } from '../stores/transfers';
 
@@ -13,7 +15,7 @@ const HIGH_WATER = 1024 * 1024;   // pause sending above 1 MB buffered
 const LOW_WATER = 256 * 1024;
 const THUMB_MAX = 360;            // thumbnail longest side, px
 const CONNECT_TIMEOUT_MS = 25_000;
-const SIGNAL_URL = import.meta.env.VITE_SIGNAL_URL || 'ws://localhost:8080';
+const SIGNAL_URL = resolveSignalUrl();
 const FALLBACK_ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
 
 const sessions = new Map(); // peerId -> PeerSession
@@ -27,6 +29,7 @@ function randomId() {
 function kindOf(file) {
   if (file.type.startsWith('image/')) return 'image';
   if (file.type.startsWith('video/')) return 'video';
+  if (file.type.startsWith('text/')) return 'text';
   return 'file';
 }
 
@@ -83,6 +86,7 @@ export async function sendFiles(peerId, files) {
       size: file.size,
       status: 'queued',
       progress: 0,
+      rawFile: markRaw(file),
       url: kind === 'image' ? URL.createObjectURL(file) : null,
     });
     jobs.push({ id, file, kind });
@@ -348,6 +352,9 @@ class PeerSession {
     const url = URL.createObjectURL(new Blob(inc.parts, { type: inc.streamMime }));
     if (inc.what === 'thumb') return update(inc.id, { thumbUrl: url });
     update(inc.id, { url, status: 'done', progress: 1 });
+    store().markIncomingDone();
+    playLandSound();
+    navigator.vibrate?.(15);
   }
 
   // ----- lifecycle -----
